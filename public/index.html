@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Displayer — Control Room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+<div class="scanline" aria-hidden="true"></div>
+
+<header class="topbar">
+  <div class="topbar__id">
+    <span class="topbar__led" id="fleet-led" aria-hidden="true"></span>
+    <div>
+      <h1>Displayer Control</h1>
+      <p class="topbar__sub">Edit displays, host media, and control your signage fleet</p>
+    </div>
+  </div>
+  <div class="topbar__actions">
+    <button class="btn btn--ghost" id="import-display-btn">Import JSON</button>
+    <input type="file" id="import-display-input" accept=".json,application/json" hidden />
+    <button class="btn btn--accent" id="new-display-btn">+ New display</button>
+    <button class="btn btn--accent" id="add-device-btn">+ Add screen</button>
+  </div>
+</header>
+
+<main class="workspace">
+  <section class="panel">
+    <div class="panel__header">
+      <div>
+        <h2>Display files</h2>
+        <p>Store editable JSON files on this server and publish them to any screen.</p>
+      </div>
+      <span class="mono panel__meta" id="display-count">0 files</span>
+    </div>
+    <div class="library" id="display-library"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel__header">
+      <div>
+        <h2>Hosted images</h2>
+        <p>Upload JPEG, PNG, GIF, or WebP files and use their public URLs in display JSON.</p>
+      </div>
+      <label class="btn btn--ghost upload-btn">
+        + Host image
+        <input type="file" id="image-upload-input" accept="image/jpeg,image/png,image/gif,image/webp" hidden />
+      </label>
+    </div>
+    <div class="hosting-note" id="hosting-note"></div>
+    <div class="image-grid" id="image-library"></div>
+  </section>
+
+  <section class="panel panel--fleet">
+    <div class="panel__header">
+      <div>
+        <h2>Screens</h2>
+        <p>Push a saved display, upload a local JSON file, or manage device settings.</p>
+      </div>
+      <span class="mono panel__meta" id="screen-count">0 screens</span>
+    </div>
+    <div class="fleet" id="fleet"></div>
+  </section>
+</main>
+
+<template id="empty-library-tpl">
+  <div class="empty-library">
+    <strong>No saved display files yet.</strong>
+    <span>Create one or import an existing <code>.json</code> file.</span>
+  </div>
+</template>
+
+<template id="display-row-tpl">
+  <article class="library-row">
+    <div class="library-row__main">
+      <span class="file-icon">{ }</span>
+      <div>
+        <strong class="library-row__name"></strong>
+        <div class="library-row__meta mono"></div>
+      </div>
+    </div>
+    <div class="library-row__actions">
+      <button class="btn btn--ghost" data-action="copy-display-url">Copy URL</button>
+      <button class="btn btn--ghost" data-action="send-display">Send</button>
+      <button class="btn btn--ghost" data-action="edit-display">Edit</button>
+      <button class="icon-btn icon-btn--danger" data-action="delete-display" title="Delete display">✕</button>
+    </div>
+  </article>
+</template>
+
+<template id="image-card-tpl">
+  <article class="image-card">
+    <div class="image-card__preview"><img class="image-card__img" alt="" /></div>
+    <div class="image-card__body">
+      <strong class="image-card__name"></strong>
+      <span class="image-card__size mono"></span>
+      <div class="image-card__actions">
+        <button class="btn btn--ghost" data-action="copy-image-url">Copy URL</button>
+        <button class="btn btn--ghost" data-action="insert-image-url">Insert URL</button>
+        <button class="icon-btn icon-btn--danger" data-action="delete-image" title="Delete image">✕</button>
+      </div>
+    </div>
+  </article>
+</template>
+
+<template id="empty-state-tpl">
+  <div class="empty-state">
+    <div class="empty-state__glyph">▭</div>
+    <h2>No screens on the wall yet</h2>
+    <p>Add a Displayer device to start pushing content and remote commands to it.</p>
+    <button class="btn btn--accent" id="empty-add-btn">+ Add your first screen</button>
+  </div>
+</template>
+
+<template id="device-card-tpl">
+  <article class="card" data-id="">
+    <div class="card__bezel">
+      <span class="led" title="Reachability unknown"></span>
+      <div class="card__id">
+        <h2 class="card__name"></h2>
+        <p class="card__addr mono"></p>
+      </div>
+      <div class="card__bezel-actions">
+        <button class="icon-btn" data-action="edit" title="Edit device">⚙</button>
+        <button class="icon-btn icon-btn--danger" data-action="delete" title="Remove device">✕</button>
+      </div>
+    </div>
+    <div class="card__body">
+      <section class="control">
+        <label class="control__label">Send saved display</label>
+        <div class="control__row">
+          <select class="input" data-field="saved-display"></select>
+          <button class="btn btn--ghost" data-action="send-saved-display">Send</button>
+        </div>
+      </section>
+      <section class="control">
+        <label class="control__label">Load remote display file</label>
+        <div class="control__row">
+          <input type="url" class="input" placeholder="https://example.com/displayer.json" data-field="load-url" />
+          <button class="btn btn--ghost" data-action="load-url">Send</button>
+        </div>
+      </section>
+      <section class="control">
+        <label class="control__label">Upload local display file</label>
+        <div class="control__row">
+          <input type="file" class="input input--file" accept=".json,application/json" data-field="upload-file" />
+          <button class="btn btn--ghost" data-action="upload">Send</button>
+        </div>
+      </section>
+      <section class="control">
+        <label class="control__label">Set OpenWeather API key</label>
+        <div class="control__row">
+          <input type="text" class="input" placeholder="API key" data-field="weather-key" />
+          <button class="btn btn--ghost" data-action="weather-key">Send</button>
+        </div>
+      </section>
+      <section class="control control--footer">
+        <button class="btn btn--ghost" data-action="ping">Check status</button>
+        <button class="btn btn--danger" data-action="stop">Stop admin server</button>
+      </section>
+      <p class="card__status" data-role="status"></p>
+    </div>
+  </article>
+</template>
+
+<div class="modal-backdrop" id="device-modal-backdrop">
+  <div class="modal">
+    <h2 id="device-modal-title">Add screen</h2>
+    <form id="device-form">
+      <input type="hidden" id="device-id" />
+      <label class="field"><span>Name</span><input type="text" id="field-name" placeholder="e.g. Clubhouse TV" required /></label>
+      <div class="field-row">
+        <label class="field"><span>Host or IP</span><input type="text" id="field-host" placeholder="192.168.1.42" required /></label>
+        <label class="field field--narrow"><span>Port</span><input type="number" id="field-port" placeholder="8080" required /></label>
+      </div>
+      <label class="field"><span id="secret-label">Admin secret</span><input type="text" id="field-secret" placeholder="YOUR_SECRET" autocomplete="off" /></label>
+      <p class="field-hint" id="secret-hint">Must match the secret the device's admin server was started with.</p>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--ghost" id="modal-cancel">Cancel</button>
+        <button type="submit" class="btn btn--accent">Save screen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="editor-backdrop">
+  <div class="modal modal--editor">
+    <div class="editor-head">
+      <div>
+        <h2 id="editor-title">New display</h2>
+        <p>Valid JSON is saved and pretty-printed automatically.</p>
+      </div>
+      <button type="button" class="icon-btn" id="editor-close" title="Close">✕</button>
+    </div>
+    <form id="display-form">
+      <input type="hidden" id="display-original-name" />
+      <label class="field">
+        <span>Filename</span>
+        <input type="text" id="display-name" placeholder="my-display.json" required />
+      </label>
+      <div class="editor-toolbar">
+        <button type="button" class="btn btn--ghost" id="format-json-btn">Format JSON</button>
+        <span class="editor-status mono" id="json-status">Ready</span>
+      </div>
+      <textarea id="display-content" class="code-editor" spellcheck="false" required></textarea>
+      <div class="modal__actions">
+        <button type="button" class="btn btn--ghost" id="editor-cancel">Cancel</button>
+        <button type="submit" class="btn btn--accent">Save display</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="send-backdrop">
+  <div class="modal">
+    <h2>Send display to screen</h2>
+    <p class="field-hint">Choose a screen to receive this saved display file.</p>
+    <select id="send-device-select" class="input"></select>
+    <div class="modal__actions">
+      <button type="button" class="btn btn--ghost" id="send-cancel">Cancel</button>
+      <button type="button" class="btn btn--accent" id="send-confirm">Send display</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
